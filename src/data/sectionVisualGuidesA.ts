@@ -1,0 +1,841 @@
+import type { SectionVisualGuide } from './sectionVisualGuides.types.ts';
+
+/** Stage 0–3（共 35 节）定制图解数据 */
+export const SECTION_VISUAL_GUIDES_A: Record<string, SectionVisualGuide> = {
+  // === Stage 0 (8 节) ===
+  '0-1': {
+    secId: '0-1',
+    diagram: {
+      kind: 'layers',
+      caption: '路径从项目根目录定位，密钥放 .env 并挡在 Git 外，防止路径穿越读到系统文件。',
+      layers: [
+        { level: '入口', title: '相对 / 绝对路径解析', summary: './src vs /var/app 统一用 path.resolve', detail: '用标准库拼接路径并校验前缀，杜绝 ../ 向上逃逸读取 /etc/passwd 等敏感文件。', tone: 'sky' },
+        { level: '配置', title: '.env 环境变量隔离', summary: '开发 / 生产分套密钥，.gitignore 排除', detail: '代码仓库只提交 .env.example 模板，真实密钥通过运行时环境变量注入。', tone: 'amber' },
+        { level: '数据', title: 'UTF-8 文本与二进制文件', summary: '指定编码防乱码，校验扩展名', detail: '读写文本统一使用 UTF-8，图片/PDF 按二进制流处理，避免跨系统换行符踩坑。', tone: 'indigo' },
+        { level: '底线', title: '路径穿越白名单防护', summary: 'resolved.startsWith(baseDir)', detail: '接收用户输入的文件名时先归一化，再强制校验是否仍在允许目录内。', tone: 'emerald' },
+      ],
+    },
+    takeaways: [
+      '路径拼接永远使用语言内置 path 工具，不要手工字符串拼斜杠。',
+      '.env 里存私钥和数据库连接串，绝对不要 commit 到 GitHub。',
+    ],
+    pitfall: '把上传文件名原样拼进路径，攻击者传 ../../.env 就能读出全部密钥。',
+    checkItem: '检查项目根目录是否存在 .gitignore 且已忽略 .env，本地启动只依赖 .env.example 复制配置。',
+    relatedHints: ['d2-k1', 'd2-k3', 'sys-dir-files'],
+    keywords: ['文件', '路径', '扩展名', '.env', '环境变量', '目录'],
+  },
+  '0-2': {
+    secId: '0-2',
+    diagram: {
+      kind: 'layers',
+      caption: '代码先躺在磁盘上，启动后成为带 PID 的进程，对外监听具体端口接收请求。',
+      layers: [
+        { level: '磁盘', title: '程序（Program）', summary: '静态代码与可执行文件', detail: '不运行就不占内存；同一个程序可以同时启动多个独立进程实例。', tone: 'sky' },
+        { level: '内存', title: '进程（Process · PID）', summary: '操作系统分配的隔离房间', detail: '每个进程有独立内存空间与 PID，崩溃时通常不会直接带走其他进程。', tone: 'indigo' },
+        { level: '执行', title: '线程 / 事件循环', summary: '进程内并发干活的工人', detail: 'Node/Python 异步服务用事件循环处理高并发 I/O，重计算任务应丢进后台进程。', tone: 'amber' },
+        { level: '门牌', title: '网络端口（Port）', summary: '3000 前端 / 8000 API / 5432 库', detail: '同一台机器上同一时刻一个端口只能被一个进程占用，冲突会报 EADDRINUSE。', tone: 'emerald' },
+      ],
+    },
+    takeaways: [
+      '端口被占用（EADDRINUSE）不是代码坏了，而是上一个进程还在后台监听同一端口。',
+      '服务卡死或改配置没生效，先查进程是否真正重启。',
+    ],
+    pitfall: '把本地进程和端口混为一谈，报 3000 冲突就盲目改代码而忘记杀掉残留进程。',
+    checkItem: '能用 lsof -i :3000 或 ss -tlnp 找到占用端口的 PID 并干净重启。',
+    relatedHints: ['mig-k-process-port', 'sys-run-local'],
+    keywords: ['进程', '端口', '线程', 'EADDRINUSE', '程序'],
+  },
+  '0-3': {
+    secId: '0-3',
+    diagram: {
+      kind: 'flow',
+      caption: '域名先经 DNS 翻译成公网 IP，容器内服务必须绑定 0.0.0.0 才能被外部转发访问。',
+      steps: [
+        { code: '01', title: '输入域名', sub: 'app.example.com', detail: '用户浏览器记住易读域名，而非 4 段数字 IP 地址。', tone: 'input' },
+        { code: '02', title: 'DNS 解析', sub: 'A / CNAME 记录', detail: '向域名服务器查询对应公网 IP，结果会被本地与运营商缓存（TTL）。', tone: 'process' },
+        { code: '03', title: '命中服务器', sub: '公网 IP + 443', detail: '数据包按 IP 路由到云主机或负载均衡入口，TLS 证书校验域名归属。', tone: 'core' },
+        { code: '04', title: '容器监听', sub: '0.0.0.0:3000', detail: '绑定 127.0.0.1 只能本机访问；容器内必须绑定 0.0.0.0 才能接住反代流量。', tone: 'output' },
+      ],
+      feedback: { fromIdx: 3, toIdx: 1, label: '改解析未生效时查 DNS 缓存与绑定地址' },
+    },
+    takeaways: [
+      '127.0.0.1 是“只开本机内门”，0.0.0.0 是“打开全部网卡入口”。',
+      '刚改 DNS 记录后几分钟打不开属于正常 TTL 传播窗口。',
+    ],
+    pitfall: 'Docker 容器里服务监听 127.0.0.1:8000，宿主机怎么映射端口都返回 Connection refused。',
+    checkItem: '能用 dig/nslookup 查到域名解析 IP，并确认生产容器监听地址为 0.0.0.0。',
+    relatedHints: ['d2-k5', 'mig-k-bind-host', 'ops-k-ports-dns'],
+    keywords: ['IP', '域名', 'DNS', '127.0.0.1', '0.0.0.0'],
+  },
+  '0-4': {
+    secId: '0-4',
+    diagram: {
+      kind: 'gate',
+      caption: '敲命令时 Shell 沿着 PATH 找程序，用 nvm / venv 把不同项目依赖隔离开。',
+      inputLabel: '终端输入命令',
+      outputLabel: '隔离环境正确执行',
+      checks: [
+        { label: 'PATH 查找顺序', passRule: '命中正确版本目录', failAction: 'command not found', detail: '系统按 PATH 从左到右匹配可执行文件，重装多版本后常见版本打架。' },
+        { label: '虚拟环境隔离', passRule: 'venv / nvm 已激活', failAction: '全局包冲突污染', detail: 'A 项目要 Py 3.11、B 项目要 Py 3.12，各自独立 venv 才不会装一个坏一个。' },
+        { label: '依赖锁文件', passRule: 'lockfile 固定版本', failAction: '他机安装报错', detail: '提交 package-lock.json 或 uv.lock，保证 CI 与生产装出同一套依赖。' },
+      ],
+    },
+    takeaways: [
+      '报 command not found 先检查工具是否安装、PATH 是否包含其 bin 目录。',
+      '永远不要把不同项目的 Python 包全装进系统全局环境。',
+    ],
+    pitfall: '装了新 Node 或 Python 却没重启终端，旧 PATH 缓存导致一直在跑老版本。',
+    checkItem: '能用 which node / which python 确认当前命中路径，并成功激活独立项目虚拟环境。',
+    relatedHints: ['d2-k2', 'sys-env-path-venv-env', 'sys-env-terminal'],
+    keywords: ['终端', 'Shell', 'PATH', '虚拟环境', 'venv', 'nvm'],
+  },
+  '0-5': {
+    secId: '0-5',
+    diagram: {
+      kind: 'compare',
+      caption: 'JS 与 Python 语法不同，但底层编程概念一一对应，掌握概念比死记语法迁移快十倍。',
+      columns: [
+        {
+          title: 'JavaScript / TS',
+          subtitle: '前端与全栈主流',
+          points: ['const / let 声明变量', 'Array / Object 存数据', 'async / await 处理异步', 'try / catch 捕获异常'],
+          whenToUse: '浏览器界面、全栈 Node / Next.js 服务',
+          tone: 'blue',
+        },
+        {
+          title: 'Python',
+          subtitle: 'AI / 数据 / 后端主力',
+          points: ['直接赋值 + 类型标注', 'list / dict 存数据', 'async def / await 协程', 'try / except 捕获异常'],
+          whenToUse: 'FastAPI、RAG 文档处理、AI 评测脚本',
+          tone: 'emerald',
+        },
+      ],
+    },
+    takeaways: [
+      '先理解“数据 → 分支/循环 → 函数封装 → 异常兜底”四件套，再切语言毫无压力。',
+      '让 AI 改代码时，能读懂报错堆栈行号和类型不匹配比手敲更快。',
+    ],
+    pitfall: '把 JS 的 == 隐式转换或 Python 可变默认参数 list=[] 忽略，产生极难查的诡异 Bug。',
+    checkItem: '能分别看懂一段 JS 与 Python 异步请求函数中的参数、返回值、异常捕获分支。',
+    relatedHints: ['d2-k7', 'sys-env-node-python-git'],
+    keywords: ['编程', '概念', 'JS', 'Python', '异步', '报错', '调试'],
+  },
+  '0-6': {
+    secId: '0-6',
+    diagram: {
+      kind: 'layers',
+      caption: '生产级项目不只是能跑的代码，而是按文档与目录分层，让 AI 与协作者一眼看懂上下文。',
+      layers: [
+        { level: '蓝图', title: '架构总览与需求 PRD', summary: '目标、边界、非目标一页写清', detail: '先用一页文档锁住 MVP 范围，防止 AI 在无边界情况下越写越臃肿。', tone: 'sky' },
+        { level: '契约', title: '模块分工与接口规范', summary: '目录树、API 清单、数据表说明', detail: '每次开新功能前先更新契约文档，前后端和单测都能对齐同一份真相。', tone: 'indigo' },
+        { level: '交付', title: '环境清单与启动命令', summary: '.env.example + README 一键跑通', detail: '记录依赖版本、启动、测试、构建四条命令，换台电脑 10 分钟可复现。', tone: 'amber' },
+        { level: '运维', title: '排障手册与变更日志', summary: '常见报错、回滚步骤、验收记录', detail: '线上出问题时按手册止血，而不是凌晨两点重新翻聊天记录找答案。', tone: 'emerald' },
+      ],
+    },
+    takeaways: [
+      '好文档是给 AI 和未来自己的“精准上下文”，能成倍减少返工。',
+      '文档不必长，每份控制在 1 页内且与代码同步更新才真正有用。',
+    ],
+    pitfall: '项目只有几万行代码却没有 README 启动说明和 .env.example，两周后自己都跑不起来。',
+    checkItem: '检查当前项目是否具备启动说明、目录职责、环境变量模板和常见排障 4 类基础文档。',
+    relatedHints: ['sys-dir-tree', 'sys-env-verify', 'sys-overview'],
+    keywords: ['文档', '目录', '模板', '架构', '工程体系'],
+  },
+  '0-7': {
+    secId: '0-7',
+    diagram: {
+      kind: 'compare',
+      caption: '高频指令按三大日常场景归类，只需熟记 15–20 条就能覆盖 90% 的全栈调试与部署操作。',
+      columns: [
+        {
+          title: '文件与进程',
+          subtitle: 'Shell 日常定位',
+          points: ['ls -la / cd / pwd', 'grep -rn 搜索代码', 'lsof -i :端口 查占用', 'tail -f 看实时日志'],
+          whenToUse: '找文件、搜报错、清端口、追日志',
+          tone: 'blue',
+        },
+        {
+          title: '版本与依赖',
+          subtitle: 'Git / Node / Python',
+          points: ['git status / diff / log', 'git checkout -b 建分支', 'npm run build / test', 'pip install -r 锁依赖'],
+          whenToUse: '写代码前存档、改坏一键回滚',
+          tone: 'emerald',
+        },
+        {
+          title: '容器与网关',
+          subtitle: 'Docker / Nginx',
+          points: ['docker compose up -d', 'docker logs -f 服务名', 'docker ps 查健康状态', 'nginx -t 校验配置'],
+          whenToUse: '打包部署、上线排错、重载网关',
+          tone: 'amber',
+        },
+      ],
+    },
+    takeaways: [
+      '每次执行破坏性命令（如 rm -rf / git reset --hard）前先确认当前目录与未提交变更。',
+      '先用 git status 和 git diff 看清改动，再决定提交或回滚。',
+    ],
+    pitfall: '在 AI 给出不熟悉的命令后直接复制粘贴带 sudo 执行，误删目录或覆盖线上配置。',
+    checkItem: '独立完成一次：建分支 → 改代码 → git diff 检查 → 提交 → 查看历史记录。',
+    relatedHints: ['d2-k2', 'd2-k8', 'sys-env-verify'],
+    keywords: ['命令', 'Shell', 'Git', 'Docker', 'Nginx', '终端'],
+  },
+  '0-8': {
+    secId: '0-8',
+    diagram: {
+      kind: 'flow',
+      caption: '任何现代 Web/AI 软件底层都在重复同一套“创建 → 代理 → 调用 → 渲染/落库”运行范式。',
+      steps: [
+        { code: '01', title: '创建与持有', sub: '实例 / 依赖注入', detail: '应用启动时统一初始化配置、数据库池与外部客户端，避免请求内重复建连。', tone: 'input' },
+        { code: '02', title: '代理与中间件', sub: '鉴权 / 日志 / 限流', detail: '请求进入业务前先经过统一拦截链，把横向规矩与业务代码解耦。', tone: 'process' },
+        { code: '03', title: '协议与调用', sub: 'HTTP / RPC / SQL', detail: '通过明确契约读写数据库或第三方服务，失败时按统一策略重试或返回错误码。', tone: 'core' },
+        { code: '04', title: '渲染与反馈', sub: '状态 → UI 更新', detail: '将服务端结果映射为界面状态，完成“操作 → 处理 → 可见反馈”闭环。', tone: 'output' },
+      ],
+    },
+    takeaways: [
+      '把“横切规矩（鉴权/日志/报错）”收口到中间件，不要复制粘贴到每个接口。',
+      '依赖解耦让你后续换数据库或模型厂商时只改一层适配器。',
+    ],
+    pitfall: '把 SQL 查询、权限判断、第三方 SDK 调用全塞进同一个 800 行函数里，一改全崩。',
+    checkItem: '在现有项目中指出至少一处“中间件/代理”和一处“数据访问与界面解耦”的边界。',
+    relatedHints: ['sys-arch-request', 'sys-arch-layers'],
+    keywords: ['底层', '范式', '设计模式', '解耦', '代理', '渲染'],
+  },
+
+  // === Stage 1 (6 节) ===
+  '1-1': {
+    secId: '1-1',
+    diagram: {
+      kind: 'layers',
+      caption: 'HTML 语义标签立骨架，CSS 盒模型与 Flex/Grid 管尺寸和响应式排列。',
+      layers: [
+        { level: '骨架', title: 'HTML5 语义标签', summary: 'header / main / nav / article / button', detail: '语义正确不仅利好 SEO 和读屏无障碍，也让键盘导航与结构维护更省力。', tone: 'sky' },
+        { level: '尺寸', title: 'CSS 标准盒模型', summary: 'box-sizing: border-box 防撑爆', detail: '设置 border-box 后 width 包含 padding 与 border，布局计算直觉清晰。', tone: 'indigo' },
+        { level: '一维', title: 'Flexbox 弹性排布', summary: '导航栏、按钮组、聊天气泡对齐', detail: 'flex-1 + min-w-0 是防止子元素把容器撑出横向滚动条的关键组合。', tone: 'amber' },
+        { level: '二维', title: 'Grid 网格与断点', summary: '移动端单列 → 桌面多列自适应', detail: '按内容宽度设断点（sm/md/lg），避免写死 px 导致手机端文字截断溢出。', tone: 'emerald' },
+      ],
+    },
+    takeaways: [
+      '可点击操作永远用 <button> 或 <a>，不要用 <div> 加 onClick 凑合。',
+      '全局开启 box-sizing: border-box，并在 flex 子元素加 min-w-0 防溢出。',
+    ],
+    pitfall: '用固定像素宽 width: 1200px 排版，一到手机 390px 屏立刻横向溢出错位。',
+    checkItem: '用浏览器 F12 切换 390px 与 1440px，确认页面无横向滚动条且按钮可键盘 Tab 聚焦。',
+    relatedHints: ['d5-k1', 'mig-k-css-layout', 'd5-k5'],
+    keywords: ['HTML', 'CSS', '盒模型', 'Flex', 'Grid', '响应式'],
+  },
+  '1-2': {
+    secId: '1-2',
+    diagram: {
+      kind: 'flow',
+      caption: '异步请求用 Promise/await 避免卡死页面，AI 长回复通过 SSE 分块推送实现打字机效果。',
+      steps: [
+        { code: '01', title: '发起 fetch', sub: 'Promise Pending', detail: '浏览器发出异步请求后不阻塞点击与滚动，等待响应头返回。', tone: 'input' },
+        { code: '02', title: '状态码判定', sub: '200 / 400 / 401 / 500', detail: '注意 fetch 遇到 4xx/5xx 不会自动 throw，必须显式检查 res.ok！', tone: 'process' },
+        { code: '03', title: 'SSE 流式读取', sub: 'text/event-stream', detail: '通过 ReadableStream 逐个 chunk 接收 data: token，首字延迟大幅下降。', tone: 'core' },
+        { code: '04', title: '结束或取消', sub: '[DONE] / Abort', detail: '提供停止生成按钮（AbortController），组件卸载时及时断开流。', tone: 'output' },
+      ],
+      feedback: { fromIdx: 3, toIdx: 0, label: '429 / 网络抖动时退避重试' },
+    },
+    takeaways: [
+      '401 = 没登录，403 = 登录了但没权限，429 = 太快被限流，5xx = 服务端出错。',
+      'SSE 流式输出必须配合 AbortController 支持用户随时“停止生成”。',
+    ],
+    pitfall: '忘了检查 res.ok 就直接 res.json()，服务端返回 HTML 502 页面时前端报解析崩溃。',
+    checkItem: '能在 Network 面板查看一次 SSE 请求的响应头 Content-Type: text/event-stream 与逐块数据。',
+    relatedHints: ['mig-k-http-codes', 'deep-k-fastapi-sse'],
+    keywords: ['异步', 'Promise', 'HTTP', '状态码', 'SSE', '流式'],
+  },
+  '1-3': {
+    secId: '1-3',
+    diagram: {
+      kind: 'flow',
+      caption: '跨域是浏览器的安全锁：复杂请求发真正数据前，会先发一次 OPTIONS 问后端“允不允许”。',
+      steps: [
+        { code: '01', title: '触发跨域', sub: '协议/域名/端口不同', detail: '前端 localhost:3000 调后端 localhost:8000 即属跨域，同源策略默认拦截响应。', tone: 'input' },
+        { code: '02', title: 'OPTIONS 预检', sub: '带请求头与方法', detail: '携带 Authorization 或 application/json 时，浏览器自动先发预检询问权限。', tone: 'process' },
+        { code: '03', title: '后端回响应头', sub: 'Allow-Origin 白名单', detail: '后端返回精确允许的域名、方法与请求头；带 Cookie 时严禁使用通配符 *。', tone: 'core' },
+        { code: '04', title: '正式请求放行', sub: '读取响应数据', detail: '预检通过后浏览器才发出真正 POST 请求并把结果交给前端 JS。', tone: 'output' },
+      ],
+    },
+    takeaways: [
+      'CORS 报错发生在浏览器端，用 curl 能调通不代表浏览器就能调通。',
+      '生产环境 Allow-Origin 必须写精确域名白名单，带凭据请求绝不能写 *。',
+    ],
+    pitfall: '在前端代码里加各种奇怪 header 试图“绕过 CORS”，其实必须在后端配置响应头。',
+    checkItem: '能区分预检 OPTIONS 返回 200/204 与正式请求响应头中是否包含 Access-Control-Allow-Origin。',
+    relatedHints: ['concept-26', 'd2-k4'],
+    keywords: ['CORS', '跨域', 'OPTIONS', '预检', '同源'],
+  },
+  '1-4': {
+    secId: '1-4',
+    diagram: {
+      kind: 'compare',
+      caption: '单向推文字选 SSE，双向高频互动选 WebSocket；别为了“听起来高级”过度选型。',
+      columns: [
+        {
+          title: 'SSE（Server-Sent Events）',
+          subtitle: 'HTTP 单向流式推送',
+          points: ['基于标准 HTTP，兼容好', '浏览器原生断线自动重连', 'Nginx 需关 proxy_buffering', '适合 AI 打字机与任务进度'],
+          whenToUse: 'AI 对话回复、生成进度、实时通知栏',
+          tone: 'emerald',
+        },
+        {
+          title: 'WebSocket',
+          subtitle: '全双工双向长连接',
+          points: ['客户端与服务端随时互发', '需自行维护心跳与重连', '水平扩展需 Redis 广播', '协议升级 ws:// / wss://'],
+          whenToUse: '多人协作白板、即时聊天室、实时语音',
+          tone: 'blue',
+        },
+      ],
+    },
+    takeaways: [
+      '90% 的 AI 问答产品用 SSE + 普通 POST 就够用，维护成本远低于 WebSocket。',
+      '经 Nginx 代理 SSE 时务必关闭缓冲（proxy_buffering off），否则会卡成一整段才吐出。',
+    ],
+    pitfall: 'AI 聊天只是“用户问一句、模型流式答一段”，却强上 WebSocket 徒增心跳与网关复杂度。',
+    checkItem: '能说出自己当前产品的实时场景为什么选择 SSE 或 WebSocket，以及对应的 Nginx 配置要点。',
+    relatedHints: ['deep-k-fastapi-sse', 'ops-k-nginx-caddy'],
+    keywords: ['WebSocket', 'SSE', '实时', '流式', '对比', 'Nginx'],
+  },
+  '1-5': {
+    secId: '1-5',
+    diagram: {
+      kind: 'flow',
+      caption: '浏览器把 HTML/CSS 解析成树再布局绘制；高频改宽高会触发昂贵重排（Reflow）。',
+      steps: [
+        { code: '01', title: 'DOM + CSSOM', sub: '解析文档与样式表', detail: '浏览器并行构建节点树与样式规则树，合成为渲染树 Render Tree。', tone: 'input' },
+        { code: '02', title: 'Layout 重排', sub: '计算每个盒子的几何', detail: '改动 width/height/top 会牵动周边元素重算坐标，是性能头号杀手。', tone: 'warn' },
+        { code: '03', title: 'Paint 重绘', sub: '填充颜色阴影边框', detail: '只改 color/background 不改几何，代价小于重排。', tone: 'process' },
+        { code: '04', title: 'Composite 合成', sub: 'GPU transform / opacity', detail: '动画优先用 transform 与 opacity，直接走合成层最丝滑 60fps。', tone: 'output' },
+      ],
+    },
+    takeaways: [
+      '动画优先改 transform 和 opacity，尽量避免频繁读写布局尺寸触发强制重排。',
+      '长列表绑定事件可用事件委托挂在父容器，减少成千上万个监听器开销。',
+    ],
+    pitfall: '在循环里一边改样式宽高、一边读 offsetHeight，导致浏览器被迫连续重排卡顿。',
+    checkItem: '用 DevTools Performance 录制一次滚动或动画，观察是否出现大量红色 Layout 警告。',
+    relatedHints: ['d5-k7', 'q-k-devtools'],
+    keywords: ['DOM', '渲染', '重排', '重绘', '事件委托', '性能'],
+  },
+  '1-6': {
+    secId: '1-6',
+    diagram: {
+      kind: 'compare',
+      caption: '不同数据按容量、自动携带与安全边界对号入座，绝不把令牌随意塞进 LocalStorage。',
+      columns: [
+        {
+          title: 'Cookie',
+          subtitle: '约 4KB · 自动随请求发送',
+          points: ['可设 HttpOnly 防 JS 读取', 'SameSite 防跨站伪造', 'Secure 仅限 HTTPS 传输'],
+          whenToUse: '登录会话凭据（推荐 HttpOnly）',
+          tone: 'emerald',
+        },
+        {
+          title: 'LocalStorage',
+          subtitle: '约 5MB · 仅同源 JS 可读',
+          points: ['刷新不丢，同步读写阻塞', 'XSS 注入即可被窃取', '不支持过期时间与二进制'],
+          whenToUse: '主题偏好、筛选状态、草稿记录',
+          tone: 'amber',
+        },
+        {
+          title: 'IndexedDB',
+          subtitle: '几十 MB+ · 异步事务库',
+          points: ['支持索引与结构化大对象', '可存离线缓存与文件 Blob', 'API 异步不卡主线程'],
+          whenToUse: '离线草稿箱、本地长对话缓存',
+          tone: 'blue',
+        },
+      ],
+    },
+    takeaways: [
+      '敏感登录态优先放 HttpOnly + Secure + SameSite Cookie，降低 XSS 偷票风险。',
+      'LocalStorage 适合存 UI 偏好和非敏感草稿，别存私密数据或超大列表。',
+    ],
+    pitfall: '把长期有效的 JWT 存进 LocalStorage，一旦出现一个 XSS 漏洞所有用户令牌瞬间失守。',
+    checkItem: '打开 DevTools Application 面板，盘点项目里每种本地存储的数据是否放对了格子。',
+    relatedHints: ['mig-k-browser-storage', 'd5-k4'],
+    keywords: ['Cookie', 'LocalStorage', 'IndexedDB', '存储', '缓存'],
+  },
+
+  // === Stage 2 (6 节) ===
+  '2-1': {
+    secId: '2-1',
+    diagram: {
+      kind: 'flow',
+      caption: 'React 的核心心法是 UI = f(State)：改数据状态，框架自动帮你算差异并更新界面。',
+      steps: [
+        { code: '01', title: 'State 状态', sub: 'useState / useReducer', detail: '用最小不可变数据表达界面真相，避免重复存两份可互相推算的状态。', tone: 'input' },
+        { code: '02', title: 'Render 函数', sub: 'Props + State → JSX', detail: '保持渲染逻辑纯函数化，不在渲染体里发请求或直接改外部变量。', tone: 'process' },
+        { code: '03', title: '用户交互事件', sub: '触发 setState 更新', detail: '更新数组/对象必须返回新引用（...spread），React 才能检测到变化。', tone: 'core' },
+        { code: '04', title: '副作用同步', sub: 'useEffect 清理订阅', detail: '定时器、监听、流式请求都在 effect 里返回 cleanup，防内存泄漏。', tone: 'output' },
+      ],
+      feedback: { fromIdx: 2, toIdx: 0, label: '驱动新一轮自动重渲染' },
+    },
+    takeaways: [
+      '能通过现有 state 直接算出来的值（如总数、筛选列表），不要额外建 useState。',
+      'useEffect 只用于与外部系统同步（订阅/DOM/定时器），别把它当万能事件回调。',
+    ],
+    pitfall: '在 useEffect 里改它自己依赖的 state，直接触发无限重渲染把浏览器卡死。',
+    checkItem: '检查组件里是否所有数组/对象更新都返回新副本，且异步 effect 都有取消或清理逻辑。',
+    relatedHints: ['d5-k2', 'd5-k4'],
+    keywords: ['React', 'Hook', 'State', '组件', '状态'],
+  },
+  '2-2': {
+    secId: '2-2',
+    diagram: {
+      kind: 'gate',
+      caption: 'TypeScript 是编译期“交通护栏”：上线前拦住拼错字段、漏处理空值与接口契约漂移。',
+      inputLabel: '编写组件 / API 调用',
+      outputLabel: '类型安全的构建产物',
+      checks: [
+        { label: '严格空值检查', passRule: 'strict: true 处理 null/undefined', failAction: '拦截运行时白屏', detail: '强制你先判空再访问 obj.user.name，告别 Cannot read properties of undefined。' },
+        { label: '判别联合类型', passRule: 'status 穷举每个分支', failAction: '漏状态立即报错', detail: '用 type State = {status:"idle"} | {status:"error"; msg:string} 管住所有状态字段。' },
+        { label: '泛型与工具类型', passRule: 'Partial / Pick / Record', failAction: '消除脆弱重复类型', detail: '前后端共享同一份 DTO 契约，一处改字段全项目报错提醒。' },
+      ],
+    },
+    takeaways: [
+      '不要随手写 any 关闭检查，未知外部输入用 unknown 并通过 Schema 校验收窄。',
+      '把接口返回类型集中定义，用 tsc --noEmit 作为每次提交前必过检查。',
+    ],
+    pitfall: '满屏都是 as any 骗过编译器，一上线接口字段改名用户界面立刻白屏。',
+    checkItem: '运行 tsc --noEmit 实现 0 错误，且新增代码里不使用 any 绕过类型。',
+    relatedHints: ['d5-k2', 'd5-k4'],
+    keywords: ['TypeScript', '类型', '泛型', '护栏', '契约'],
+  },
+  '2-3': {
+    secId: '2-3',
+    diagram: {
+      kind: 'flow',
+      caption: 'AI 对话不是“有结果/没结果”两种，至少要清晰建模 5 种状态防止界面闪烁与重复提交。',
+      steps: [
+        { code: '01', title: 'Idle 空闲', sub: '可输入 / 示例引导', detail: '展示清晰空态与可一键点击的示例问题，降低新用户空白页焦虑。', tone: 'input' },
+        { code: '02', title: 'Loading 等待', sub: '禁用按钮 / 骨架提示', detail: '点击发送立刻锁定提交并显示正在思考，防止用户连点发出 5 次请求。', tone: 'process' },
+        { code: '03', title: 'Streaming 流式', sub: '逐字吐出 + 可停止', detail: '实时追加 Token 并提供“停止生成”按钮，随时响应 AbortController。', tone: 'core' },
+        { code: '04', title: 'Success / Error', sub: '引用展示 / 一键重试', detail: '成功态附来源引用；失败态保留用户原输入并提供清晰“重试”按钮。', tone: 'output' },
+      ],
+      feedback: { fromIdx: 3, toIdx: 1, label: '失败时保留输入一键重试' },
+    },
+    takeaways: [
+      '用单个 status 枚举代替一堆零散布尔值（isLoading + isError + isStreaming）。',
+      '失败时绝对不要清空用户辛苦打完的提问文字！',
+    ],
+    pitfall: '同时存在 isLoading=true 和 isError=true 这种非法状态，转圈和红字报错同时挂在屏幕上。',
+    checkItem: '模拟断网与慢网速，核对空闲、等待、流式、失败、成功 5 个画面都清晰可用。',
+    relatedHints: ['mig-k-chat-state-machine', 'mig-sc-state-machine', 'd5-k4'],
+    keywords: ['状态机', '五态', 'AI 聊天', '加载', '空态', '报错'],
+  },
+  '2-4': {
+    secId: '2-4',
+    diagram: {
+      kind: 'layers',
+      caption: '把请求、流式拼接、取消与错误映射封装进自定义 Hook，让 UI 组件只管画画面。',
+      layers: [
+        { level: '视图层', title: '纯展示组件（UI）', summary: '气泡、输入框、状态按钮', detail: '不写 fetch 与流解析，只接收 messages / status / send / stop 四个干净接口。', tone: 'sky' },
+        { level: '编排层', title: 'useAIChat 自定义 Hook', summary: '状态机 + AbortController + 重试', detail: '集中维护消息列表、当前流请求引用与错误翻译，方便多处页面复用。', tone: 'indigo' },
+        { level: '协议层', title: 'API Client / SSE 解析', summary: '统一鉴权头、超时与错误码', detail: '处理 TCP 分包跨行、心跳帧与 [DONE] 结束标志，隔绝底层协议脏细节。', tone: 'amber' },
+        { level: '数据层', title: '纯逻辑工具（可单测）', summary: '消息去重 / 引用解析 / 格式化', detail: '脱离 React 即可用 node:test 毫秒级验证边界情况。', tone: 'emerald' },
+      ],
+    },
+    takeaways: [
+      'UI 组件超过 250–300 行且混着 fetch/状态逻辑时，就是该拆 Hook 的信号。',
+      '把流式解析和消息格式化写成纯函数，最容易写出稳定的单元测试。',
+    ],
+    pitfall: '在 3 个不同聊天页面里复制粘贴同一段 SSE 读取代码，修一个分包 Bug 漏改另外两处。',
+    checkItem: '确保展示组件里没有裸写 fetch 流解析，而是通过 Hook 或服务层统一调用。',
+    relatedHints: ['mig-k-chat-state-machine', 'd5-k2'],
+    keywords: ['Hook', 'useAIChat', '解耦', '封装', '组件'],
+  },
+  '2-5': {
+    secId: '2-5',
+    diagram: {
+      kind: 'compare',
+      caption: '构建工具把源码打包成静态文件给浏览器：带 VITE_ 前缀的变量会被明文写进网页！',
+      columns: [
+        {
+          title: '浏览器端（公开可见）',
+          subtitle: 'VITE_* / public 产物',
+          points: ['所有用户右键就能看到', '只能放公开 API 地址与开关', 'Vite 构建时直接字符串替换'],
+          whenToUse: '后端域名、公开站点标题、统计 ID',
+          tone: 'amber',
+        },
+        {
+          title: '服务端（保密隔离）',
+          subtitle: 'process.env / 代理路由',
+          points: ['永不打包进 dist/ 前端 JS', '通过 /api/* 代理调用大模型', '可叠加鉴权、限流与计量'],
+          whenToUse: 'GEMINI / OPENAI Key、数据库、Stripe 密钥',
+          tone: 'emerald',
+        },
+      ],
+    },
+    takeaways: [
+      '任何以 VITE_ / NEXT_PUBLIC_ 开头的变量本质上都是“公开广告牌”，不是秘密。',
+      '大模型与支付 API Key 只能留在服务端环境变量里，通过 /api/* 转发。',
+    ],
+    pitfall: '把 OpenAI 或支付私钥命名为 VITE_API_KEY 塞进前端，部署 1 分钟就被爬虫扫光额度。',
+    checkItem: '执行 npm run build 后搜索 dist/ 目录，确认没有任何真实私钥字符串泄露。',
+    relatedHints: ['d2-k3', 'sys-run-build-deploy'],
+    keywords: ['Vite', '构建', '环境变量', 'VITE_', '隔离', '打包'],
+  },
+  '2-6': {
+    secId: '2-6',
+    diagram: {
+      kind: 'compare',
+      caption: '状态分家治性能：服务端数据交给 Query 缓存，界面状态用 Zustand，千条消息开虚拟化。',
+      columns: [
+        {
+          title: '服务端缓存',
+          subtitle: 'TanStack Query',
+          points: ['自动缓存、去重与失效刷新', '内置 loading / error / retry', '避免手写一堆 useEffect 拉数'],
+          whenToUse: '订单列表、知识库文档、用户信息',
+          tone: 'blue',
+        },
+        {
+          title: '客户端全局态',
+          subtitle: 'Zustand',
+          points: ['轻量无样板代码', '精准 selector 订阅防整页重渲染', '适合跨组件 UI 状态'],
+          whenToUse: '侧栏折叠、多选筛选、当前会话 ID',
+          tone: 'emerald',
+        },
+        {
+          title: '长列表虚拟化',
+          subtitle: '只渲染可视窗口',
+          points: ['万条消息 DOM 恒定约 20–40 个', '滚动保持 60fps 不掉帧', '搭配 memo 减少气泡重复计算'],
+          whenToUse: '超过 150 条的聊天/日志/表格',
+          tone: 'amber',
+        },
+      ],
+    },
+    takeaways: [
+      '先区分“来自服务器的数据”还是“纯前端 UI 状态”，选错工具会越写越乱。',
+      '聊天记录或表格上千行卡顿，首选虚拟滚动而不是盲目加 useMemo。',
+    ],
+    pitfall: '把所有接口数据一股脑塞进全局 Store，手动维护过期和刷新逻辑导致到处是陈旧脏数据。',
+    checkItem: '检查列表超过百条时是否存在滚动掉帧，并确保跨页共享接口数据具备统一缓存策略。',
+    relatedHints: ['d5-k7', 'd5-k2'],
+    keywords: ['虚拟化', 'Zustand', 'Query', '状态管理', '性能', '长对话'],
+  },
+
+  // === Stage 3 (15 节: original 5 + deep 10) ===
+  '3-1': {
+    secId: '3-1',
+    diagram: {
+      kind: 'flow',
+      caption: 'FastAPI 把异步并发 I/O 与自动参数校验合二为一，非常适合包裹 AI 与数据库调用。',
+      steps: [
+        { code: '01', title: 'HTTP 请求进入', sub: 'uvicorn 异步接收', detail: '路由匹配后立即把 JSON 请求体交给 Pydantic 模型解析。', tone: 'input' },
+        { code: '02', title: 'Pydantic 校验', sub: '类型/长度/范围', detail: '字段缺漏或超限自动返回 422 结构化错误，不进入核心业务。', tone: 'process' },
+        { code: '03', title: 'async 并发 I/O', sub: 'await DB / LLM', detail: '等待网络响应时让出事件循环，同时服务其他用户请求。', tone: 'core' },
+        { code: '04', title: 'OpenAPI 与响应', sub: '自动生成 /docs', detail: '响应同样按模型校验输出，杜绝意外泄露敏感内部字段。', tone: 'output' },
+      ],
+    },
+    takeaways: [
+      '在 async def 路由里严禁调用同步阻塞 time.sleep 或慢速 requests，否则会卡住整个服务。',
+      '定义独立的 Request 与 Response Schema，永远不要直接把数据库行原样吐给前端。',
+    ],
+    pitfall: '把同步耗时计算直接写进 async 接口，一个用户请求就把其他所有并发用户卡到超时。',
+    checkItem: '打开 /docs 确认关键接口具备清晰入参/出参模型与合理字段长度上限。',
+    relatedHints: ['deep-k-fastapi-sse', 'd6-k1'],
+    keywords: ['FastAPI', 'Python', '异步', 'Pydantic', 'API'],
+  },
+  '3-2': {
+    secId: '3-2',
+    diagram: {
+      kind: 'layers',
+      caption: 'Router 管协议、Service 管业务、Repo 管读写，三层各司其职才经得起迭代与测试。',
+      layers: [
+        { level: '入口', title: 'Router / Controller 层', summary: 'REST 路径、状态码、参数校验', detail: '只做“接请求 → 调 Service → 返回 HTTP”，不写复杂业务判断和 SQL。', tone: 'sky' },
+        { level: '核心', title: 'Service 业务逻辑层', summary: '规则、算账、状态机、事务编排', detail: '不依赖 HTTP req/res 对象，可在命令行脚本、队列任务、单测里直接复用。', tone: 'indigo' },
+        { level: '访问', title: 'Repository 数据层', summary: '参数化查询、租户过滤、缓存', detail: '集中守住 tenant_id 条件与索引查询，避免业务代码四处散落裸 SQL。', tone: 'amber' },
+        { level: '存储', title: 'DB / 对象存储 / 外部 API', summary: 'PostgreSQL / Redis / S3', detail: '对外统一返回领域对象，替换底层供应商时影响面最小。', tone: 'emerald' },
+      ],
+    },
+    takeaways: [
+      'REST URL 用名词复数（/orders/{id}），动作靠 HTTP 方法（GET/POST/PATCH/DELETE）。',
+      '分层不是为了增加文件数，而是让“算钱/状态机”能脱离网页单独测。',
+    ],
+    pitfall: '在一个 500 行路由函数里混写鉴权、SQL 拼接、第三方发信和状态更新。',
+    checkItem: '检查核心业务规则是否都能不启动 HTTP 服务直接被单元测试调用。',
+    relatedHints: ['mig-k-backend-layers', 'd6-k1'],
+    keywords: ['REST', '分层', 'Router', 'Service', '架构'],
+  },
+  '3-3': {
+    secId: '3-3',
+    diagram: {
+      kind: 'gate',
+      caption: '全局异常处理器像安全网：对外返回统一错误码，对内保留完整堆栈与 trace_id。',
+      inputLabel: '业务抛出异常',
+      outputLabel: '安全统一 JSON 响应',
+      checks: [
+        { label: '可预期业务错误', passRule: '返回 4xx + 明确 code', failAction: '保留用户输入可重试', detail: '如余额不足、参数越界、无权访问，告诉前端用户下一步该怎么办。' },
+        { label: '未知系统异常', passRule: '返回 500 + trace_id', failAction: '隐藏 SQL 与堆栈细节', detail: '严禁把数据库报错路径或密钥片段吐给用户浏览器。' },
+        { label: 'CORS 错误头补齐', passRule: '错误响应也带 Allow-Origin', failAction: '前端只见 CORS 报错', detail: '很多框架 500 未走 CORS 中间件，导致前端误判成跨域问题掩盖真因。' },
+      ],
+    },
+    takeaways: [
+      '统一错误体结构：{ code, message, requestId }，前端才能优雅弹窗和上报。',
+      '异常日志里必须记 trace_id，用户截图报号就能 10 秒定位。',
+    ],
+    pitfall: '把原始 Python Traceback 直接返回给前端，既吓坏用户又暴露了目录与依赖版本。',
+    checkItem: '人为触发一次 404 和 500，确认返回体格式一致且不含内部路径或堆栈。',
+    relatedHints: ['d6-k1', 'concept-26'],
+    keywords: ['异常处理', 'CORS', '中间件', '错误码', 'FastAPI'],
+  },
+  '3-4': {
+    secId: '3-4',
+    diagram: {
+      kind: 'flow',
+      caption: '依赖注入把“取当前用户 / 数据库会话”声明在参数上，单测时一键替换成假实现。',
+      steps: [
+        { code: '01', title: '声明 Depends', sub: 'get_db / current_user', detail: '多个接口复用同一套鉴权与连接逻辑，不靠到处复制粘贴。', tone: 'input' },
+        { code: '02', title: '请求自动装配', sub: '进入前建连并验票', detail: '未登录直接拦截在 401，业务函数体内拿到的永远是已验签用户对象。', tone: 'process' },
+        { code: '03', title: 'yield 清理释放', sub: '结束归还连接池', detail: '无论成功还是抛异常都会执行收尾，杜绝数据库连接泄露耗尽。', tone: 'core' },
+        { code: '04', title: '单测 Override', sub: '替换测试库 / Mock', detail: 'pytest 里覆写依赖即可在毫秒内测完整个权限与异常分支。', tone: 'output' },
+      ],
+    },
+    takeaways: [
+      '依赖注入最大的现实价值是“鉴权不漏写”+“写单测不费劲”。',
+      'DB 连接必须走 yield / finally 回收，否则高峰期连接池秒空。',
+    ],
+    pitfall: '用全局单例变量存当前请求的用户信息，高并发下 A 用户读到 B 用户数据。',
+    checkItem: '至少为一个关键接口编写覆写鉴权依赖的单元测试，验证未登录返回 401、越权返回 403。',
+    relatedHints: ['d6-k3', 'pf-k-test'],
+    keywords: ['依赖注入', 'Depends', 'pytest', '单测', '鉴权'],
+  },
+  '3-5': {
+    secId: '3-5',
+    diagram: {
+      kind: 'flow',
+      caption: '超过 2–3 秒的耗时活（解析 PDF、批量发信、导出）立刻回执 202，丢进队列异步做。',
+      steps: [
+        { code: '01', title: '提交任务', sub: 'POST → 202 + job_id', detail: '接口迅速落库一条 pending 记录并返回任务号，绝不让 HTTP 干等几分钟。', tone: 'input' },
+        { code: '02', title: '进入队列', sub: 'Redis / Celery / MQ', detail: '任务持久化缓冲，即使流量突然暴涨也不会打垮核心接口进程。', tone: 'process' },
+        { code: '03', title: 'Worker 消费', sub: '退避重试 + 幂等锁', detail: '任务可能至少投递一次，执行前按 job_id 检查状态防重复扣费或发信。', tone: 'core' },
+        { code: '04', title: '回写与通知', sub: '轮询 / SSE 推状态', detail: '更新 completed / failed，连续失败转入死信队列等待人工排查。', tone: 'output' },
+      ],
+      feedback: { fromIdx: 2, toIdx: 1, label: '失败按 10s / 30s / 2m 退避重试' },
+    },
+    takeaways: [
+      '轻量单机小活可用进程内 BackgroundTasks，关键业务（账单/解析/导出）必须用持久化队列。',
+      '队列任务天然需要“幂等 + 可查进度 + 死信兜底”三件套。',
+    ],
+    pitfall: '把 30 秒的 PDF 解析放进同步接口，Nginx 网关超时断连但后端还在偷偷烧钱跑完。',
+    checkItem: '核查所有耗时任务是否均返回 task_id 且支持重启服务后继续恢复或补偿。',
+    relatedHints: ['mig-k-task-queue', 'd6-k4'],
+    keywords: ['后台任务', '异步', '队列', 'Celery', 'Redis'],
+  },
+  '3.1': {
+    secId: '3.1',
+    diagram: {
+      kind: 'layers',
+      caption: 'API 契约是前后端唯一信任的“施工图纸”：版本清晰、错误码统一、改动向后兼容。',
+      layers: [
+        { level: '版本', title: '路径前缀 /api/v1/*', summary: '破坏性变更才升 v2', detail: '新增可选字段通常兼容；删改字段或改语义必须并行保留旧版一段时间。', tone: 'sky' },
+        { level: '入参', title: '强校验 Schema', summary: '类型、必填、枚举、大小上限', detail: '防止超长字符串或非法枚举打穿服务层甚至放大 LLM Token 消耗。', tone: 'indigo' },
+        { level: '响应', title: '统一包络与错误码', summary: 'data / code / message / requestId', detail: '前端按稳定机器码 code 写判断逻辑，不要靠解析中文报错文案。', tone: 'amber' },
+        { level: '骨架', title: '分层与分页规范', summary: '列表默认分页防一次拉爆内存', detail: '所有集合接口强制 limit 上限（如 max=100），避免表涨大后拖垮全库。', tone: 'emerald' },
+      ],
+    },
+    takeaways: [
+      '先写好 API 契约文档/Schema 再让 AI 同时生成前后端代码，返工率直线下降。',
+      '前端永远判断错误码 code，不判断中文提示文案。',
+    ],
+    pitfall: '直接改写旧接口字段类型或把 list 改成 object，老版前端用户刷新前全员报错。',
+    checkItem: '抽查 3 个列表接口是否都带最大分页限制且返回统一错误码结构。',
+    relatedHints: ['d6-k1', 'mig-k-backend-layers'],
+    keywords: ['契约', 'API', '版本', '错误码', '分层'],
+  },
+  '3.2': {
+    secId: '3.2',
+    diagram: {
+      kind: 'gate',
+      caption: '权限三问缺一不可：你是谁（401）、你能干什么（403）、这条数据是不是你的（租户隔离）。',
+      inputLabel: '携带凭证请求',
+      outputLabel: '合法数据访问',
+      checks: [
+        { label: '第一关 · 认证（AuthN）', passRule: '验签 Session / JWT 有效', failAction: '401 未登录', detail: '拒绝伪造、过期或已撤销的令牌，不信客户端传的 user_id。' },
+        { label: '第二关 · 授权（AuthZ）', passRule: '角色具备该动作权限', failAction: '403 禁止访问', detail: '普通成员不能调用管理员删库/退款接口，前端隐藏按钮不算安全。' },
+        { label: '第三关 · 归属（IDOR）', passRule: 'WHERE tenant_id = 当前租户', failAction: '404 / 403 拦截', detail: '从会话读取租户 ID 并锁死进每条查询条件，防改 ID 偷看他人订单。' },
+      ],
+    },
+    takeaways: [
+      '越权漏洞（IDOR）是全栈产品最高发、危害最大的真实安全问题。',
+      '所有 SQL 查询和更新必须同时带主键 ID 和会话里的 tenant_id / user_id。',
+    ],
+    pitfall: '查详情时只写 SELECT * FROM orders WHERE id = $1，改 URL 里的数字就能看光所有客户订单。',
+    checkItem: '用账号 A 的令牌去请求账号 B 的资源 ID，确认服务端明确返回 403 或 404。',
+    relatedHints: ['d6-k3', 'mig-k-tenant-isolation'],
+    keywords: ['鉴权', '授权', '权限', '租户', '401', '403'],
+  },
+  '3.3': {
+    secId: '3.3',
+    diagram: {
+      kind: 'flow',
+      caption: '涉及多表写入（扣额度+建订单）时必须包在事务里：要么全成功，要么全部回滚到原点。',
+      steps: [
+        { code: '01', title: '开启事务 BEGIN', sub: '锁住前置条件', detail: '先用条件更新或行锁确认余额充足，避免并发双花。', tone: 'input' },
+        { code: '02', title: '执行多步写入', sub: '扣减 + 记流水 + 改态', detail: '订单状态机只允许合法流转（如 待支付 → 已支付），拒绝非法跳变。', tone: 'process' },
+        { code: '03', title: '外部副作用后置', sub: '发信 / 通知移出事务', detail: '不要在 DB 事务里等外部 HTTP，防止慢请求长期锁表拖死数据库。', tone: 'core' },
+        { code: '04', title: 'COMMIT 或 ROLLBACK', sub: '绝不留半截脏账', detail: '任一步抛错立刻全部回滚，并通过流水表保证事后可对账。', tone: 'output' },
+      ],
+      feedback: { fromIdx: 3, toIdx: 0, label: '异常回滚并写入补偿状态' },
+    },
+    takeaways: [
+      '钱和额度永远用“流水账 + 事务”，而不是简单覆盖一个 balance 数字。',
+      '状态流转用条件 UPDATE ... WHERE status = "pending" 守门。',
+    ],
+    pitfall: '先扣了用户额度、再创建订单结果报错，既没回滚额度也没有订单，只能人工查账赔礼。',
+    checkItem: '检查所有“扣费/发券/改订单状态”流程是否都在单个数据库事务内完成。',
+    relatedHints: ['deep-c-acid', 'd6-k2'],
+    keywords: ['一致性', '事务', '状态机', 'ACID', '回滚'],
+  },
+  '3.4': {
+    secId: '3.4',
+    diagram: {
+      kind: 'gate',
+      caption: '网络会重发、用户会连点：服务端必须靠幂等键 + 唯一约束，确保同一个动作只生效一次。',
+      inputLabel: '重复到达的请求（×2 / ×3）',
+      outputLabel: '仅生效一次并回同一结果',
+      checks: [
+        { label: '前端按钮防连点', passRule: '提交中立刻 disabled', failAction: '拦截手抖双击', detail: '改善体验的第一道防线，但绝不能取代服务端校验。' },
+        { label: 'Idempotency-Key', passRule: '同键直接返回历史结果', failAction: '不重复建单扣费', detail: '前端或回调带唯一请求键，服务端先查是否已处理完毕。' },
+        { label: '数据库唯一索引', passRule: 'UNIQUE(tenant_id, event_id)', failAction: '并发竞态硬拦截', detail: '高并发同时穿过 if 检查时，只有数据库唯一约束能 100% 兜住。' },
+      ],
+    },
+    takeaways: [
+      '“先 SELECT 判断不存在再 INSERT”在并发下必有竞态漏洞，必须依赖 DB 唯一约束。',
+      '创建订单、扣款、发奖、接收 Webhook 全部强制做幂等。',
+    ],
+    pitfall: '仅在前端把按钮 disable 500ms 就以为安全，弱网超时重发照样生成两笔扣款订单。',
+    checkItem: '并发向创建订单/回调接口连发 3 次相同幂等键请求，验证数据库只产生 1 条有效记录。',
+    relatedHints: ['deep-c-acid', 'd6-k1'],
+    keywords: ['幂等', '并发', '重复', '竞态', '唯一约束'],
+  },
+  '3.5': {
+    secId: '3.5',
+    diagram: {
+      kind: 'flow',
+      caption: '外部依赖一定会慢、会挂：设好超时、有限退避重试、限流与降级，别让局部故障雪崩全站。',
+      steps: [
+        { code: '01', title: '强制 Timeout', sub: '连接 3s / 读取 15s', detail: '没有超时的请求会永久霸占线程与连接池，拖垮健康功能。', tone: 'input' },
+        { code: '02', title: '退避重试', sub: '仅限幂等操作 ×2–3', detail: '指数退避 + 随机抖动（Jitter），防止所有实例同一秒把对方打死。', tone: 'process' },
+        { code: '03', title: '熔断止血', sub: '失败率飙升快速失败', detail: '下游已挂时短期内直接走降级路径，给对方恢复喘息时间。', tone: 'core' },
+        { code: '04', title: '优雅降级', sub: '缓存 / 摘要 / 排队提示', detail: 'AI 挂了可先回关键词检索摘录，而非整页崩溃报错。', tone: 'output' },
+      ],
+    },
+    takeaways: [
+      '每个出站 HTTP / DB / LLM 调用都必须显式写 timeout，绝不留无限等待默认值。',
+      '非幂等写操作（如未带幂等键的扣款）禁止自动盲目重试。',
+    ],
+    pitfall: '第三方 API 慢到 60 秒才超时，用户一刷新重试，服务器 10 秒内耗尽全部工作进程。',
+    checkItem: '检查项目里调用外部模型/支付/邮件的代码是否全部显式配置了超时与降级提示。',
+    relatedHints: ['d8-k3', 'q-k-thirdparty-api'],
+    keywords: ['失败设计', '超时', '重试', '限流', '熔断', '降级'],
+  },
+  '3.6': {
+    secId: '3.6',
+    diagram: {
+      kind: 'flow',
+      caption: '支付成功的唯一真相是“验签通过的服务端 Webhook 回调”，绝不是浏览器跳回成功页！',
+      steps: [
+        { code: '01', title: '收原始 Body', sub: '切勿提前 JSON 改写', detail: 'Stripe/Paddle 等验签依赖精确原始字节流，重新序列化会验签失败。', tone: 'input' },
+        { code: '02', title: '签名 + 时间戳', sub: '防伪造与重放攻击', detail: '用 Webhook Secret 校验 HMAC 签名，拒绝假冒的“我已付款”请求。', tone: 'process' },
+        { code: '03', title: 'event_id 幂等', sub: '唯一键防重复加时长', detail: '支付网关可能多次投递同一事件，已入库直接回 200 不重复履约。', tone: 'core' },
+        { code: '04', title: '对账与退款回收', sub: '权益状态同步撤销', detail: '监听退款/拒付/到期事件自动回收权益，定期与平台账单双向对账。', tone: 'output' },
+      ],
+    },
+    takeaways: [
+      '绝不信任前端 URL 里的 ?paid=true 参数或前端传来的价格金额。',
+      '金额统一用最小整数单位（分 / cents），拒绝浮点数 0.1 + 0.2 误差。',
+    ],
+    pitfall: '只做了开通会员的 Webhook，忘了处理退款/续费失败事件，白嫖用户永久留存。',
+    checkItem: '验证重放同一个已处理 Webhook 事件不会重复叠加会员时长或积分额度。',
+    relatedHints: ['biz-global-payment', 'biz-mor'],
+    keywords: ['支付', '回调', '验签', '幂等', '对账', '退款'],
+  },
+  '3.7': {
+    secId: '3.7',
+    diagram: {
+      kind: 'gate',
+      caption: '大文件绕开应用服务器直传对象存储，入库前严查体积、真实 MIME 与随机文件名。',
+      inputLabel: '用户选择文件',
+      outputLabel: '安全存储与生命周期清理',
+      checks: [
+        { label: '前置校验', passRule: '大小上限 + 白名单类型', failAction: '拒绝可执行/超大件', detail: '既查扩展名也查文件头魔数，防止把木马改名成 .jpg 上传。' },
+        { label: '预签名直传', passRule: '短时限 PUT 到 S3/R2', failAction: '不占 API 带宽内存', detail: '服务端签发 5–15 分钟有效的单路径 URL，浏览器直传云存储。' },
+        { label: 'UUID 重命名 + 清理', passRule: '私有桶 + 定期回收孤儿', failAction: '防覆盖与越权盗链', detail: '原始文件名只存数据库用于展示，物理对象一律随机 UUID；失败上传定期过期删除。' },
+      ],
+    },
+    takeaways: [
+      '用户隐私文件放私有桶，访问时签发短时下载链接而非永久公网地址。',
+      '上传前记录 pending 元数据，便于清理中断产生的孤儿文件省存储费。',
+    ],
+    pitfall: '把用户上传文件存在服务器本地磁盘且直接按原文件名提供静态访问，一扩容全丢且存在 XSS。',
+    checkItem: '确认上传接口限制了单文件大小上限、重命名了存储键名并校验了租户归属。',
+    relatedHints: ['d6-k4', 'q-tr-upload-image'],
+    keywords: ['文件上传', '直传', '校验', '对象存储', '生命周期'],
+  },
+  '3.8': {
+    secId: '3.8',
+    diagram: {
+      kind: 'flow',
+      caption: '可靠后台队列要看得见：入队、消费、重试次数、死信队列和告警缺一不可。',
+      steps: [
+        { code: '01', title: '任务落账', sub: 'job_id + 状态表', detail: '先记录参数摘要与创建人，确保任务丢了还能审计和人工重放。', tone: 'input' },
+        { code: '02', title: '幂等执行', sub: '租约锁防双跑', detail: '多 Worker 并发下通过锁或状态 CAS 抢占，防止同一任务被跑两次。', tone: 'process' },
+        { code: '03', title: '退避重试', sub: '超次数进死信 DLQ', detail: '永久性错误（如文件已删）直接标失败，不盲目空耗重试配额。', tone: 'core' },
+        { code: '04', title: '队列观测', sub: '积压深度与耗时告警', detail: '监控队列堆积数与死信增长，第一时间发现 Worker 挂掉。', tone: 'output' },
+      ],
+    },
+    takeaways: [
+      '没有死信队列与积压告警的后台任务，就是“悄悄失败却没人知道的黑洞”。',
+      '区分可重试故障（网络超时）和不可重试故障（参数非法）。',
+    ],
+    pitfall: '任务失败直接 swallow 异常只打印一行 console.log，用户等了一整天也没收到通知。',
+    checkItem: '能从后台查出任意一次任务的状态、重试次数、最后报错原因并支持手动重跑。',
+    relatedHints: ['mig-k-task-queue', 'd8-k3'],
+    keywords: ['后台任务', '队列', '重试', '死信', '可观测'],
+  },
+  '3.9': {
+    secId: '3.9',
+    diagram: {
+      kind: 'gate',
+      caption: '对外接接口既要防黑客打进来，也要防第三方接口把自己的数据和账单拖下水。',
+      inputLabel: 'API 请求 / 第三方调用',
+      outputLabel: '安全隔离的数据交换',
+      checks: [
+        { label: '防注入与越权', passRule: '参数化查询 + 最小权限', failAction: '拦截 SQLi / SSRF', detail: '用户提供的 URL 要防 SSRF 访问云内网元数据（169.254.169.254）。' },
+        { label: '密钥与签名', passRule: '服务端加密托管 + 轮换', failAction: '杜绝前端硬编码', detail: '给第三方回调设独立验签密钥，定期轮换并支持双密钥平滑过渡。' },
+        { label: '限流与配额', passRule: '按 IP / 用户 / 租户限频', failAction: '返回 429 防刷爆', detail: '高成本接口（发短信/调大模型）必须叠加滑动窗口限流与每日预算 cap。' },
+      ],
+    },
+    takeaways: [
+      '对接任何第三方 API 前先确认三件事：怎么验签、怎么限流、失败怎么补偿。',
+      '抓取用户填入的外部链接时，务必拦截内网 IP 段防范 SSRF。',
+    ],
+    pitfall: '提供“输入 URL 帮我总结网页”功能却没拦内网地址，攻击者直接读走云服务器凭证。',
+    checkItem: '对照第三方 API 接入清单检查超时、限流、错误映射和密钥托管 4 项均已落实。',
+    relatedHints: ['q-k-thirdparty-api', 'q-tpl-api-integration', 'd6-k7'],
+    keywords: ['接口安全', '第三方', 'SSRF', '限流', '验签'],
+  },
+  '3.10': {
+    secId: '3.10',
+    diagram: {
+      kind: 'layers',
+      caption: '别靠“我点了一下好像没问题”验收后端，用分层测试金字塔证明关键路径真的可靠。',
+      layers: [
+        { level: '顶层', title: '端到端冒烟（E2E）', summary: '登录 → 核心操作 → 刷新持久', detail: '少量覆盖最赚钱的黄金主路径，验证前后端与数据库真实联调通畅。', tone: 'sky' },
+        { level: '中层', title: 'API 集成测试', summary: '状态码、鉴权、数据库真实回滚', detail: '重点验证 401/403 越权拦截、重复请求幂等与事务一致性。', tone: 'indigo' },
+        { level: '底层', title: '核心纯逻辑单测', summary: '算账、状态机、解析、权限判断', detail: '跑在毫秒级，每次改动前必跑，把最贵的 Bug 挡在本地。', tone: 'amber' },
+        { level: '门禁', title: '验收清单与回归基准', summary: 'PR 合入前绿灯自动放行', detail: '每修一次线上 Bug 就补一条回归用例，防止同一种坑踩第二遍。', tone: 'emerald' },
+      ],
+    },
+    takeaways: [
+      '资源有限时优先测 4 类高危逻辑：算钱/额度、权限隔离、幂等去重、核心解析。',
+      '每次修完一个 Bug 都补一条复现测试，是工程质量复利最快的方法。',
+    ],
+    pitfall: '只测“一切输入都完美”的 happy path，漏掉越权、并发、超长、空值和超时。',
+    checkItem: '至少跑通 1 条正常流 + 1 条越权拒绝 + 1 条重复幂等的后端自动化验收测试。',
+    relatedHints: ['pf-k-test', 'd6-k7'],
+    keywords: ['测试', '验收', '后端', '回归', '集成测试'],
+  },
+};

@@ -1,11 +1,31 @@
-<div align="center">
+# Alvibecoding — 全栈产品开发与交付全景图
 
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+面向 AI 时代的全栈产品开发与交付交互式学习全景图（纯前端 React + Vite + TypeScript 应用）。
 
-  <h1>Built with AI Studio</h2>
+## 运行说明
 
-  <p>The fastest path from prompt to production with Gemini.</p>
+- **纯前端静态应用**：零后端服务、零外部 AI / LLM 调用，**无需配置 `GEMINI_API_KEY` 或任何 `.env` 密钥**。
+- **本地持久化**：SOP 打卡、知识模块掌握、收藏清单、商业工作台、今日情景自测与复习以及 8 套保姆级实战教程的进度与个人笔记均保存在浏览器 `localStorage` 中，可在右上角进度面板一键导出/导入 JSON 备份。
+- **诚实口径**：应用内「团长订单助手」与「智答云 RAG」均为虚构设计演练案例，所有交互模拟器与原理实验室均为前端确定性模拟，非真实生产后端或已上线商业产品。
 
-  <a href="https://aistudio.google.com/apps">Start building</a>
+## 核心内容
 
-</div>
+- **431 条真实知识条目**（零死链校验，21 个测试文件 / 89 项断言持续验证引用一致性）
+- **10 阶段生命周期 / 19 步生产 SOP** 与 **六层系统架构**（用户层 / 前端层 / 应用层 / 数据层 / AI 层 / 基础设施）
+- **新手可视化图解手册**（默认入口）、107 节图解、32 个实战示例、16 条报错诊所、55 套模板、69 组跨系统终端命令
+- **8 套保姆级实战教程**（共 54 步、43 项验收清单，含双旗舰演练台、零基础静态站、Chrome MV3 扩展、多租户看板、AI Agent 工作流、离线 PWA、预约排队与核销站），支持步骤打卡、个人笔记、单步任务单复制、Markdown 导出及与知识详情抽屉的双向跳转
+- **学习闭环与交付运营**：24 题八领域情景自测与间隔复习、CI/CD 模拟流水线、QA 验收矩阵、收益测算与出海经营十系统蓝图
+
+## 常用命令
+
+```bash
+bun install --frozen-lockfile # 按 bun.lock 安装可复现依赖
+npm run dev                   # 启动本地开发服务器（端口 3000）
+npm test                      # 运行全部 21 个单元测试与数据完整性校验文件
+npm run lint                  # 执行 TypeScript 严格模式类型检查（tsc --noEmit）
+npm run build                 # 构建生产静态产物至 dist/
+```
+
+## 说明
+
+- 若在独立环境中导出部署，可按需移除 `metadata.json` 中用于托管平台模板兼容的 `MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API` 声明（应用代码本身不调用 Gemini API）。

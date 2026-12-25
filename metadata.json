@@ -1,0 +1,8 @@
+{
+  "name": "Remix Alvibecoding 全栈产品开发与交付全景图",
+  "description": "面向 AI 时代的全栈产品开发与交付交互式全景图，涵盖 10 步生命周期与 19 步生产 SOP、八大知识领域、六层架构联动、团长订单助手实战模拟器、CI/CD 演练台与商业收益测算。",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
